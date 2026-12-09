@@ -49,8 +49,9 @@ The underlying installer detects your IR camera and installs `howdy-git`
 from the AUR (building `python-dlib` CPU-only unless it detects an Nvidia
 GPU, to dodge that AUR package's broken CUDA subpackage; the CPU-only build
 clones the AUR PKGBUILD pinned to a fixed commit SHA so upstream can't move
-under the build), installs Rust and dlib for the wizard backend, enrolls your face in `--cli` mode,
-and wires up the lock screen.
+under the build), installs dlib, uses a SHA-256-verified prebuilt wizard backend
+on Arch x86-64 (or installs Rust and builds locally if the release is unavailable
+or incompatible), enrolls your face in `--cli` mode, and wires up the lock screen.
 
 Setup and removal are also reachable from the Omarchy menu: **Setup → Security
 → Face Unlock** and **Remove → Security → Face Unlock** (both only appear
@@ -111,7 +112,8 @@ stock `lock/Service.qml` is.
 
 ## What setup actually changes
 
-- Installs `howdy-git`, `v4l-utils`, `python-dlib`, `rust`, and `dlib`
+- Installs `howdy-git`, `v4l-utils`, `python-dlib`, and `dlib`; Rust is only
+  installed if the prebuilt wizard backend cannot be used.
 - `/etc/howdy/config.ini` — tuned for IR (`dark_threshold`, `certainty`,
   `max_height`), pointed at the camera by its **stable `/dev/v4l/by-id/`
   path** rather than a bare `/dev/videoN` (the kernel renumbers those across

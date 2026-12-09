@@ -23,10 +23,13 @@ done
 # desktop. The wizard calls back with --no-enroll/--camera for the actual
 # privileged install. Keep --cli for headless and recovery use.
 if [[ $cli_mode == false && $no_enroll == false && -z $selected_camera && -n ${WAYLAND_DISPLAY:-} ]] && command -v omarchy-shell >/dev/null 2>&1; then
-  # Build outside the plugin directory: Quickshell watches that tree and
-  # reloading it during a Cargo build closes the wizard mid-setup.
-  omarchy-pkg-add rust dlib v4l-utils
-  "$root/ui/backend" status >/dev/null
+  # Prepare the prebuilt backend before opening the wizard. If the release
+  # cannot run here, build outside the plugin tree so Quickshell stays open.
+  omarchy-pkg-add dlib v4l-utils
+  if ! "$root/ui/backend" status >/dev/null; then
+    omarchy-pkg-add rust
+    "$root/ui/backend" status >/dev/null
+  fi
   if timeout 5 omarchy-shell howdy open >/dev/null 2>&1; then exit 0; fi
   timeout 5 omarchy-shell shell rescanPlugins >/dev/null 2>&1 || true
   if timeout 5 omarchy-shell howdy open >/dev/null 2>&1; then exit 0; fi
@@ -100,8 +103,11 @@ if ! sudo -n true 2>/dev/null; then
 fi
 
 echo -e "\nInstalling required packages...\n"
-omarchy-pkg-add v4l-utils dlib rust
-"$root/ui/backend" status >/dev/null
+omarchy-pkg-add v4l-utils dlib
+if ! "$root/ui/backend" status >/dev/null; then
+  omarchy-pkg-add rust
+  "$root/ui/backend" status >/dev/null
+fi
 
 # python-dlib's AUR PKGBUILD defaults to building its CUDA subpackage, which
 # fails to build without an actual Nvidia GPU/toolkit present. Only attempt

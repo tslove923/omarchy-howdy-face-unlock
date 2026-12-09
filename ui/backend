@@ -4,24 +4,56 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")" && pwd)
 target_dir="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-howdy-wizard/target"
 binary="$target_dir/release/omarchy-howdy-wizard"
+release_url=https://github.com/tslove923/omarchy-howdy-face-unlock/releases/download/wizard-v0.1.0/omarchy-howdy-wizard-linux-x86_64
+release_sha256=978ed1f1ff8ce4b649c25d70c6e0e83495a45abbbb00c4e1ddd360c4084f1cef
+release_source_tree=d26d7fc46bdcba9d100d14080c1fad37277a1134
+
 needs_build() {
   [[ ! -x $binary || $root/rust/src/main.rs -nt $binary ||
      $root/rust/Cargo.toml -nt $binary || $root/rust/Cargo.lock -nt $binary ||
      $root/rust/vendor/dlib-face-recognition/src/landmark_prediction/landmarks.rs -nt $binary ]]
 }
-if needs_build; then
-  if ! command -v cargo >/dev/null 2>&1; then
-    echo '{"error":"Rust backend is not built. Run plugin setup to install Rust and build it."}'
-    exit 1
+
+install_release() {
+  [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || return 1
+  [[ $(git -C "$root/.." rev-parse HEAD:ui/rust 2>/dev/null) == "$release_source_tree" ]] || return 1
+  git -C "$root/.." diff HEAD --quiet -- ui/rust || return 1
+  command -v curl >/dev/null 2>&1 || return 1
+
+  local staged dependencies
+  staged=$(mktemp "$target_dir/release/.omarchy-howdy-wizard.XXXXXX")
+  if curl --fail --location --silent --show-error --connect-timeout 5 --max-time 30 \
+      "$release_url" --output "$staged" &&
+     printf '%s  %s\n' "$release_sha256" "$staged" | sha256sum --check --status; then
+    chmod 755 "$staged"
+    if dependencies=$(ldd "$staged" 2>&1) && ! grep -q 'not found' <<<"$dependencies"; then
+      mv -f "$staged" "$binary"
+      return 0
+    fi
+    echo 'Howdy wizard release needs libraries unavailable on this system; building locally.' >&2
+  else
+    echo 'Howdy wizard release unavailable or checksum mismatch; building locally.' >&2
   fi
+  rm -f "$staged"
+  return 1
+}
+
+if needs_build; then
   # Multiple QML status/camera/theme queries can start together on first open.
   (
     flock 9
     if needs_build; then
-      cargo build --manifest-path "$root/rust/Cargo.toml" --target-dir "$target_dir" --release --locked --quiet >&2 || {
-        echo '{"error":"Rust camera backend could not build. Run setup --cli for details."}'
-        exit 1
-      }
+      mkdir -p "$target_dir/release"
+      if ! install_release; then
+        if ! command -v cargo >/dev/null 2>&1; then
+          echo '{"error":"Wizard release unavailable; run plugin setup to install Rust for a local build."}'
+          exit 1
+        fi
+        cargo build --manifest-path "$root/rust/Cargo.toml" --target-dir "$target_dir" --release --locked --quiet >&2 || {
+          echo '{"error":"Rust camera backend could not build. Run setup --cli for details."}'
+          exit 1
+        }
+      fi
     fi
   ) 9>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-howdy-build.lock" || exit 1
 fi
