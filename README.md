@@ -149,10 +149,11 @@ stock `lock/Service.qml` is.
   Session code able to rewrite any of those could otherwise enroll a face
   everyone matches or swap in an auth module that always succeeds.
 - Optional face auth for **sudo and polkit**. The desktop wizard asks on its
-  final page with no preselected choice; `setup --cli` prompts with Yes as its
-  default. `pam_unix` stays first with `try_first_pass`, so a typed password
-  authenticates exactly as before and only an *empty* Enter falls through to a
-  face scan; howdy itself declines over SSH and when the lid is closed. Undone
+  final page with no preselected choice; `setup --cli` defaults to No and
+  requires an explicit `y` or `yes`. `pam_unix` stays first with
+  `try_first_pass`, so a typed password authenticates exactly as before and
+  only an *empty* Enter falls through to a face scan; howdy itself declines
+  over SSH and when the lid is closed. Undone
   by `remove`. Note: this is inert where the user has blanket `NOPASSWD` in
   sudoers (sudo never prompts, so PAM is never consulted) -- polkit still
   applies, since GUI auth prompts for a password regardless.
