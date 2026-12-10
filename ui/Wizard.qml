@@ -24,7 +24,6 @@ PanelWindow {
   property string selectedCamera: ""
   property string errorText: ""
   property string activeAction: ""
-  property string sudoPolkitChoice: ""
   property bool restartRequired: false
   property bool lockHealthy: false
   property int frameNumber: 0
@@ -41,7 +40,6 @@ PanelWindow {
     visible = true
     step = 0
     lockHealthy = false
-    sudoPolkitChoice = ""
     refresh()
     if (!themeProc.running) themeProc.running = true
   }
@@ -212,13 +210,12 @@ PanelWindow {
       if (exitCode === 0) {
         wizard.errorText = ""
         if (wizard.activeAction === "setup") wizard.restartRequired = true
-        if (wizard.activeAction === "sudo-polkit") wizard.install.sudoPolkitEnabled = true
-        if (wizard.visible && wizard.activeAction !== "sudo-polkit") wizard.step = wizard.activeAction === "setup" ? 1 : 2
+        if (wizard.visible) wizard.step = wizard.activeAction === "setup" ? 1 : 2
       } else {
         const details = String(commandErrors.text || "").trim()
         wizard.errorText = details.includes("Patch target not found")
           ? "Setup could not patch this Omarchy lock screen version. Face unlock is not active yet."
-          : (wizard.activeAction === "setup" ? "Setup" : wizard.activeAction === "enroll" ? "Enrollment" : "Sudo and polkit setup") + " failed" + (details ? ": " + details.slice(-240) : ".")
+          : (wizard.activeAction === "setup" ? "Setup" : "Enrollment") + " failed" + (details ? ": " + details.slice(-240) : ".")
       }
       if (wizard.visible) {
         wizard.refresh()
@@ -312,7 +309,7 @@ PanelWindow {
           Layout.fillHeight: true
           spacing: 12
           Text {
-            text: wizard.step === 0 ? "Choose your camera" : wizard.step === 1 ? "Add your face" : wizard.step === 2 ? "Test recognition" : "Sudo and polkit?"
+            text: wizard.step === 0 ? "Choose your camera" : wizard.step === 1 ? "Add your face" : wizard.step === 2 ? "Test recognition" : "Ready to unlock"
             color: wizard.fg; font.pixelSize: 20; font.weight: Font.DemiBold
           }
           Text {
@@ -322,7 +319,7 @@ PanelWindow {
             text: wizard.step === 0 ? "The greyscale-only sensor is usually your IR camera. Configure it, then check its preview before enrolling." :
                   wizard.step === 1 ? "Look straight at the camera and hold still. Howdy stores a face encoding, not the preview image." :
                   wizard.step === 2 ? "This uses Howdy’s detector, your saved model, and its configured match threshold." :
-                                      "Optional: use your face for local administrator prompts. Your password continues to work."
+                                      "Face unlock is ready for the lock screen. Sudo and Polkit keep their existing authentication policy."
           }
           Repeater {
             model: wizard.step === 0 ? wizard.cameras : []
@@ -364,36 +361,6 @@ PanelWindow {
             text: wizard.resultHint() + (wizard.scan.distance !== null && wizard.scan.distance !== undefined ? "\nDistance " + wizard.scan.distance + " · threshold " + wizard.scan.threshold : "")
             color: wizard.muted; font.pixelSize: 12; wrapMode: Text.WordWrap
           }
-          Repeater {
-            model: wizard.step === 3 ? [{value: "yes", title: "Yes, enable face auth"}, {value: "no", title: "No, leave unchanged"}] : []
-            delegate: Rectangle {
-              required property var modelData
-              Layout.fillWidth: true
-              height: 56; radius: 9
-              color: wizard.sudoPolkitChoice === modelData.value ? Qt.alpha(wizard.accent, .13) : wizard.panel
-              border.color: wizard.sudoPolkitChoice === modelData.value ? wizard.accent : wizard.line
-              RowLayout {
-                anchors.fill: parent; anchors.margins: 14; spacing: 12
-                Rectangle {
-                  width: 19; height: 19; radius: 10
-                  color: "transparent"
-                  border.width: 2; border.color: wizard.sudoPolkitChoice === modelData.value ? wizard.accent : wizard.muted
-                  Rectangle {
-                    anchors.centerIn: parent; width: 9; height: 9; radius: 5
-                    color: wizard.accent; visible: wizard.sudoPolkitChoice === modelData.value
-                  }
-                }
-                Text { text: modelData.title; color: wizard.fg; font.pixelSize: 13; font.weight: Font.DemiBold }
-              }
-              MouseArea { anchors.fill: parent; onClicked: wizard.sudoPolkitChoice = modelData.value }
-            }
-          }
-          Text {
-            visible: wizard.step === 3
-            Layout.fillWidth: true; wrapMode: Text.WordWrap
-            text: wizard.install.sudoPolkitEnabled ? "Already enabled. Choosing No leaves the existing setting in place; run remove to undo it." : "Choose Yes to add Howdy to sudo and polkit. Choosing No makes no changes."
-            color: wizard.install.sudoPolkitEnabled ? wizard.good : wizard.muted; font.pixelSize: 12
-          }
           Item { Layout.fillHeight: true }
           Text {
             visible: wizard.errorText.length > 0
@@ -406,17 +373,17 @@ PanelWindow {
             visible: commandProc.running
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: wizard.activeAction === "setup" ? "Configuring face unlock… Approve the desktop password prompt if asked." : wizard.activeAction === "enroll" ? "Adding your face… Look at the camera and hold still." : "Enabling face auth for sudo and polkit…"
+            text: wizard.activeAction === "setup" ? "Configuring face unlock… Approve the desktop password prompt if asked." : wizard.activeAction === "enroll" ? "Adding your face… Look at the camera and hold still." : "Working…"
             color: wizard.accent; font.pixelSize: 12
           }
           Rectangle {
             Layout.fillWidth: true; height: 39; radius: 8
             color: wizard.accent
-            opacity: (wizard.step === 3 ? wizard.sudoPolkitChoice.length > 0 : wizard.selectedCamera.length > 0) && !commandProc.running ? 1 : .45
-            Text { anchors.centerIn: parent; text: commandProc.running ? "Working…" : wizard.step === 0 ? (wizard.install.installed && wizard.install.camera === wizard.selectedCamera && wizard.lockHealthy ? "Continue" : "Configure this camera") : wizard.step === 1 ? (wizard.install.enrolled ? "Continue" : "Add my face") : wizard.step === 2 ? "Continue" : wizard.sudoPolkitChoice === "yes" && !wizard.install.sudoPolkitEnabled ? "Enable face auth" : "Done"; color: wizard.bg; font.pixelSize: 13; font.weight: Font.DemiBold }
+            opacity: (wizard.step === 3 || wizard.selectedCamera.length > 0) && !commandProc.running ? 1 : .45
+            Text { anchors.centerIn: parent; text: commandProc.running ? "Working…" : wizard.step === 0 ? (wizard.install.installed && wizard.install.camera === wizard.selectedCamera && wizard.lockHealthy ? "Continue" : "Configure this camera") : wizard.step === 1 ? (wizard.install.enrolled ? "Continue" : "Add my face") : wizard.step === 2 ? "Continue" : "Done"; color: wizard.bg; font.pixelSize: 13; font.weight: Font.DemiBold }
             MouseArea {
               anchors.fill: parent
-              enabled: (wizard.step === 3 ? wizard.sudoPolkitChoice.length > 0 : wizard.selectedCamera.length > 0) && !commandProc.running
+              enabled: (wizard.step === 3 || wizard.selectedCamera.length > 0) && !commandProc.running
               onClicked: {
                 wizard.errorText = ""
                 if (wizard.step === 0) {
@@ -426,7 +393,6 @@ PanelWindow {
                   if (wizard.install.enrolled) wizard.step = 2
                   else wizard.launch("enroll")
                 } else if (wizard.step === 2) wizard.step = 3
-                else if (wizard.sudoPolkitChoice === "yes" && !wizard.install.sudoPolkitEnabled) wizard.launch("sudo-polkit")
                 else wizard.visible = false
               }
             }

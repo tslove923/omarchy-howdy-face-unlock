@@ -46,6 +46,12 @@ HOWDY_MODELS="/etc/howdy/models"
 MARKER="# managed by Howdy Face Unlock (io.github.tslove923.howdy-face-unlock)"
 
 sudo_n() { sudo -n "$@"; }
+safe_root_file() {
+  local mode
+  [[ $(sudo_n stat -c %u "$1") == 0 ]] || return 1
+  mode=$(sudo_n stat -c %a "$1")
+  (( (8#$mode & 022) == 0 ))
+}
 
 # A real facelock install: its own daemon and PAM module, not our symlink.
 real_facelock_present() {
@@ -64,9 +70,12 @@ case "$ACTION" in
       exit 0
     fi
 
-    # 1. The PAM service Explorer hardcodes. Uses the facelock-named alias so
-    #    Explorer's grep passes; the alias resolves to the real Howdy module.
-    sudo_n tee "$PAM_FACE" >/dev/null <<EOF
+    # Never claim an existing service, module, or model from another owner.
+    # A facelock installation may leave its PAM/model files behind even when
+    # its binary and module are absent.
+    expected=$(mktemp)
+    trap 'rm -f "$expected"; [[ -z ${staged:-} ]] || sudo_n rm -f "$staged"' EXIT
+    cat > "$expected" <<EOF
 #%PAM-1.0
 $MARKER
 # The pam_facelock.so below is a symlink to pam_howdy.so, so lock-screen
@@ -74,29 +83,88 @@ $MARKER
 auth       sufficient                  pam_facelock.so
 account    include                     system-local-login
 EOF
-    sudo_n chmod 644 "$PAM_FACE"
+    if [[ -e $PAM_FACE || -L $PAM_FACE ]]; then
+      if [[ -L $PAM_FACE ]] || ! sudo_n cmp -s "$expected" "$PAM_FACE" ||
+         ! safe_root_file "$PAM_FACE"; then
+        echo "Refusing to replace existing PAM service: $PAM_FACE" >&2
+        exit 1
+      fi
+    fi
+    service_owned=false
+    [[ -f $PAM_FACE && ! -L $PAM_FACE ]] && service_owned=true
+    if [[ -e $MODULE_ALIAS || -L $MODULE_ALIAS ]]; then
+      if [[ $service_owned != true || ! -L $MODULE_ALIAS || $(readlink "$MODULE_ALIAS") != pam_howdy.so ||
+            $(sudo_n stat -c %u "$MODULE_ALIAS") != 0 ]]; then
+        echo "Refusing to replace existing PAM module: $MODULE_ALIAS" >&2
+        exit 1
+      fi
+    fi
+    if [[ -e $FACELOCK_MODELS && ! -d $FACELOCK_MODELS ]] || [[ -L $FACELOCK_MODELS ]]; then
+      echo "Refusing non-directory model path: $FACELOCK_MODELS" >&2
+      exit 1
+    fi
+    if [[ -d $FACELOCK_MODELS ]]; then
+      if ! safe_root_file "$FACELOCK_MODELS"; then
+        echo "Refusing non-root-owned or writable model directory: $FACELOCK_MODELS" >&2
+        exit 1
+      fi
+      for f in "$FACELOCK_MODELS"/* "$FACELOCK_MODELS"/.[!.]*; do
+        [[ -e $f || -L $f ]] || continue
+        if [[ $service_owned != true || ! -L $f || $(readlink "$f") != "$HOWDY_MODELS/$(basename "$f" .onnx).dat" ||
+              $(sudo_n stat -c %u "$f") != 0 ]]; then
+          echo "Refusing existing model configuration: $f" >&2
+          exit 1
+        fi
+      done
+    fi
 
-    # 2. The module alias Explorer requires by filename.
-    sudo_n ln -sf pam_howdy.so "$MODULE_ALIAS"
-
-    # 3. A models dir Explorer globs for *.onnx, mirroring Howdy's models.
+    # 1. The PAM service Explorer hardcodes. Uses the facelock-named alias so
+    #    Explorer's grep passes; the alias resolves to the real Howdy module.
+    # Stage everything else first; create the PAM file last so a failed step
+    # cannot activate a partially installed adapter.
+    if [[ ! -e $MODULE_ALIAS && ! -L $MODULE_ALIAS ]]; then
+      sudo_n ln -s pam_howdy.so "$MODULE_ALIAS"
+    fi
     sudo_n mkdir -p "$FACELOCK_MODELS"
     for m in "$HOWDY_MODELS"/*.dat; do
       [[ -e $m ]] || continue
       b=$(basename "$m" .dat)
-      sudo_n ln -sf "$m" "$FACELOCK_MODELS/$b.onnx"
+      if [[ ! -e $FACELOCK_MODELS/$b.onnx && ! -L $FACELOCK_MODELS/$b.onnx ]]; then
+        sudo_n ln -s "$m" "$FACELOCK_MODELS/$b.onnx"
+      fi
     done
+    if [[ ! -e $PAM_FACE && ! -L $PAM_FACE ]]; then
+      staged=$(sudo_n mktemp /etc/pam.d/.omarchy-lock-face.XXXXXX)
+      sudo_n install -o root -g root -m 644 "$expected" "$staged"
+      sudo_n ln "$staged" "$PAM_FACE"  # no clobber, atomic creation
+      sudo_n rm -f "$staged"
+      staged=""
+    fi
 
     echo "Howdy lock-screen adapter installed (facelock-shaped surface -> Howdy)."
     ;;
 
   remove)
-    # Only remove what is ours: our marker in the PAM file, our symlinks.
-    if [[ -f $PAM_FACE ]] && sudo_n grep -qF "$MARKER" "$PAM_FACE"; then
-      sudo_n rm -f "$PAM_FACE"
-      echo "Removed $PAM_FACE"
+    # The exact root-owned PAM service is the ownership anchor for the facade.
+    # Without it, model/module links may belong to another installation.
+    expected=$(mktemp)
+    trap 'rm -f "$expected"' EXIT
+    cat > "$expected" <<EOF
+#%PAM-1.0
+$MARKER
+# The pam_facelock.so below is a symlink to pam_howdy.so, so lock-screen
+# plugins that look for a facelock-shaped face backend run Howdy behind them.
+auth       sufficient                  pam_facelock.so
+account    include                     system-local-login
+EOF
+    if [[ ! -f $PAM_FACE || -L $PAM_FACE ]] ||
+       ! sudo_n cmp -s "$expected" "$PAM_FACE" ||
+       ! safe_root_file "$PAM_FACE"; then
+      echo "No exact plugin-owned Explorer PAM service found; preserving facade paths." >&2
+      exit 0
     fi
-    if [[ -L $MODULE_ALIAS && "$(readlink "$MODULE_ALIAS")" == "pam_howdy.so" ]]; then
+    if [[ -L $MODULE_ALIAS && "$(readlink "$MODULE_ALIAS")" == "pam_howdy.so" ]] &&
+       [[ $(sudo_n stat -c %u "$MODULE_ALIAS") == 0 ]]; then
       sudo_n rm -f "$MODULE_ALIAS"
       echo "Removed $MODULE_ALIAS"
     fi
@@ -104,9 +172,10 @@ EOF
       for f in "$FACELOCK_MODELS"/*.onnx; do
         [[ -L $f ]] || continue
         tgt=$(readlink "$f")
-        case "$tgt" in
-          "$HOWDY_MODELS"/*) sudo_n rm -f "$f" ;;
-        esac
+        if [[ $tgt == "$HOWDY_MODELS/$(basename "$f" .onnx).dat" ]] &&
+           [[ $(sudo_n stat -c %u "$f") == 0 ]]; then
+          sudo_n rm -f "$f"
+        fi
       done
       # Remove the dir tree only if we emptied it and it is otherwise empty.
       if [[ -z "$(sudo_n ls -A "$FACELOCK_MODELS" 2>/dev/null)" ]]; then
@@ -115,6 +184,8 @@ EOF
       fi
       echo "Removed Howdy model mirrors under $FACELOCK_MODELS"
     fi
+    sudo_n rm -f "$PAM_FACE"
+    echo "Removed $PAM_FACE"
     echo "Howdy lock-screen adapter removed."
     ;;
 

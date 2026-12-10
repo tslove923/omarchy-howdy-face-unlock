@@ -23,7 +23,7 @@ omarchy plugin add https://github.com/tslove923/omarchy-howdy-face-unlock
 ```
 
 `omarchy plugin add` only clones files — run `setup` yourself afterward. On an
-Omarchy desktop it opens a **Camera → Enroll → Verify → Sudo & polkit** wizard. Reopen it with
+Omarchy desktop it opens a **Camera → Enroll → Verify → Done** wizard. Reopen it with
 `omarchy-shell howdy open`. For terminal-only setup or recovery, run
 `setup --cli`.
 
@@ -31,9 +31,7 @@ The wizard recommends a greyscale-only IR camera (with a manual override),
 shows its preview, and runs installation and enrollment in the window with a
 desktop password prompt when authorization is needed. It then guides `howdy add`
 and shows live **match / no match / no face** results using Howdy's detector,
-saved model, and configured threshold. The final page explicitly asks whether
-to offer face authentication for local sudo and polkit prompts; neither Yes
-nor No is selected by default. Choosing No leaves those PAM services unchanged.
+saved model, and configured threshold. The final page confirms lock-screen face unlock. Sudo and Polkit retain their existing PAM policy.
 The preview and verification backend is
 Rust (V4L2 and dlib). It filters unusable camera frames and keeps the last
 usable preview visible instead of flashing blank. Howdy itself and the
@@ -155,15 +153,7 @@ stock `lock/Service.qml` is.
   same way it already trusts nothing it can't verify for fingerprint/PAM.
   Session code able to rewrite any of those could otherwise enroll a face
   everyone matches or swap in an auth module that always succeeds.
-- Optional face auth for **sudo and polkit**. The desktop wizard asks on its
-  final page with no preselected choice; `setup --cli` defaults to No and
-  requires an explicit `y` or `yes`. `pam_unix` stays first with
-  `try_first_pass`, so a typed password authenticates exactly as before and
-  only an *empty* Enter falls through to a face scan; howdy itself declines
-  over SSH and when the lid is closed. Undone
-  by `remove`. Note: this is inert where the user has blanket `NOPASSWD` in
-  sudoers (sudo never prompts, so PAM is never consulted) -- polkit still
-  applies, since GUI auth prompts for a password regardless.
+- Sudo and Polkit authentication is unchanged. Earlier plugin versions offered an optional face-auth hook that could bypass other local PAM factors; `setup` removes that old hook, and `bin/howdy-sudo-adapter remove` can retire it directly.
 - Optional (asked during setup): a facelock-shaped compatibility surface so
   [Lock Screen Explorer](https://github.com/SirJul1337/omarchy-lock-explorer)'s
   own face UI runs Howdy — see
