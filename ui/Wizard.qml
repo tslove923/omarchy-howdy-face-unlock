@@ -26,6 +26,7 @@ PanelWindow {
   property string activeAction: ""
   property string sudoPolkitChoice: ""
   property bool restartRequired: false
+  property bool lockHealthy: false
   property int frameNumber: 0
   property color bg: "#17191f"
   property color panel: "#222630"
@@ -39,6 +40,7 @@ PanelWindow {
   function open() {
     visible = true
     step = 0
+    lockHealthy = false
     sudoPolkitChoice = ""
     refresh()
     if (!themeProc.running) themeProc.running = true
@@ -46,6 +48,7 @@ PanelWindow {
   function refresh() {
     if (!cameraProc.running) cameraProc.running = true
     if (!statusProc.running) statusProc.running = true
+    if (!healthProc.running) healthProc.running = true
   }
   function startPreview() {
     stopPreview()
@@ -124,6 +127,14 @@ PanelWindow {
           if (wizard.visible && wizard.selectedCamera && !previewProc.running) wizard.startPreview()
         } catch (e) { wizard.errorText = "Could not read camera list" }
       }
+    }
+  }
+  Process {
+    id: healthProc
+    command: ["omarchy-shell", "howdy", "status"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: wizard.lockHealthy = String(text).trim() === "ok"
     }
   }
   Process {
@@ -402,14 +413,14 @@ PanelWindow {
             Layout.fillWidth: true; height: 39; radius: 8
             color: wizard.accent
             opacity: (wizard.step === 3 ? wizard.sudoPolkitChoice.length > 0 : wizard.selectedCamera.length > 0) && !commandProc.running ? 1 : .45
-            Text { anchors.centerIn: parent; text: commandProc.running ? "Working…" : wizard.step === 0 ? (wizard.install.installed && wizard.install.camera === wizard.selectedCamera ? "Continue" : "Configure this camera") : wizard.step === 1 ? (wizard.install.enrolled ? "Continue" : "Add my face") : wizard.step === 2 ? "Continue" : wizard.sudoPolkitChoice === "yes" && !wizard.install.sudoPolkitEnabled ? "Enable face auth" : "Done"; color: wizard.bg; font.pixelSize: 13; font.weight: Font.DemiBold }
+            Text { anchors.centerIn: parent; text: commandProc.running ? "Working…" : wizard.step === 0 ? (wizard.install.installed && wizard.install.camera === wizard.selectedCamera && wizard.lockHealthy ? "Continue" : "Configure this camera") : wizard.step === 1 ? (wizard.install.enrolled ? "Continue" : "Add my face") : wizard.step === 2 ? "Continue" : wizard.sudoPolkitChoice === "yes" && !wizard.install.sudoPolkitEnabled ? "Enable face auth" : "Done"; color: wizard.bg; font.pixelSize: 13; font.weight: Font.DemiBold }
             MouseArea {
               anchors.fill: parent
               enabled: (wizard.step === 3 ? wizard.sudoPolkitChoice.length > 0 : wizard.selectedCamera.length > 0) && !commandProc.running
               onClicked: {
                 wizard.errorText = ""
                 if (wizard.step === 0) {
-                  if (wizard.install.installed && wizard.install.camera === wizard.selectedCamera) wizard.step = 1
+                  if (wizard.install.installed && wizard.install.camera === wizard.selectedCamera && wizard.lockHealthy) wizard.step = 1
                   else wizard.launch("setup")
                 } else if (wizard.step === 1) {
                   if (wizard.install.enrolled) wizard.step = 2
