@@ -52,6 +52,10 @@ clones the AUR PKGBUILD pinned to a fixed commit SHA so upstream can't move
 under the build), installs dlib, uses a SHA-256-verified prebuilt wizard backend
 on Arch x86-64 (or installs Rust and builds locally if the release is unavailable
 or incompatible), enrolls your face in `--cli` mode, and wires up the lock screen.
+The wizard installs `zenity` for its password prompt; a local Rust fallback
+also installs `clang` for bindgen. Setup currently supports x86-64 only because
+the required Howdy AUR packages do not support aarch64; on other architectures
+it exits before installing anything.
 
 Setup and removal are also reachable from the Omarchy menu: **Setup → Security
 → Face Unlock** and **Remove → Security → Face Unlock** (both only appear
@@ -112,8 +116,9 @@ stock `lock/Service.qml` is.
 
 ## What setup actually changes
 
-- Installs `howdy-git`, `v4l-utils`, `python-dlib`, and `dlib`; Rust is only
-  installed if the prebuilt wizard backend cannot be used.
+- Installs `howdy-git`, `v4l-utils`, `python-dlib`, and `dlib`, plus `zenity`
+  for the desktop wizard; Rust and `clang` are only installed if the prebuilt
+  wizard backend cannot be used.
 - `/etc/howdy/config.ini` — tuned for IR (`dark_threshold`, `certainty`,
   `max_height`), pointed at the camera by its **stable `/dev/v4l/by-id/`
   path** rather than a bare `/dev/videoN` (the kernel renumbers those across

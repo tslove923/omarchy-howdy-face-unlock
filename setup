@@ -19,15 +19,21 @@ while (( $# )); do
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
+# The pinned Howdy AUR packages currently support x86_64 only. Reject other
+# architectures before the wizard or CLI installs any packages.
+if [[ $(uname -m) != x86_64 ]]; then
+  echo "Howdy Face Unlock setup currently supports x86_64 only (the required Howdy AUR packages do not support $(uname -m))." >&2
+  exit 1
+fi
 # Setup menu and the documented first-run command open the wizard on a live
 # desktop. The wizard calls back with --no-enroll/--camera for the actual
 # privileged install. Keep --cli for headless and recovery use.
 if [[ $cli_mode == false && $no_enroll == false && -z $selected_camera && -n ${WAYLAND_DISPLAY:-} ]] && command -v omarchy-shell >/dev/null 2>&1; then
   # Prepare the prebuilt backend before opening the wizard. If the release
   # cannot run here, build outside the plugin tree so Quickshell stays open.
-  omarchy-pkg-add dlib v4l-utils
+  omarchy-pkg-add dlib v4l-utils zenity
   if ! "$root/ui/backend" status >/dev/null; then
-    omarchy-pkg-add rust
+    omarchy-pkg-add rust clang
     "$root/ui/backend" status >/dev/null
   fi
   if timeout 5 omarchy-shell howdy open >/dev/null 2>&1; then exit 0; fi
@@ -105,7 +111,7 @@ fi
 echo -e "\nInstalling required packages...\n"
 omarchy-pkg-add v4l-utils dlib
 if ! "$root/ui/backend" status >/dev/null; then
-  omarchy-pkg-add rust
+  omarchy-pkg-add rust clang
   "$root/ui/backend" status >/dev/null
 fi
 
