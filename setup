@@ -56,7 +56,7 @@ LOCK_QML_ORIG="$LOCK_QML.orig"
 # Expected sha256 of patch-lock-howdy.py at this commit. Root verifies the
 # staged copy against this fixed value before executing it (see the patch
 # step below) -- bump this alongside any change to that file.
-PATCHER_SHA256="bff504407a9cc6527861a081d4bbc8f44549b1aa67547a1c2cfddaf0e8bcd136"
+PATCHER_SHA256="8187098df57c7643518a76ebf10f45e10f3a6f7d2f933a7ce054dbf728b7395b"
 
 # Sets/inserts key = value inside [section] of an ini file without disturbing
 # anything else in it -- howdy's config.ini is heavily commented, and a

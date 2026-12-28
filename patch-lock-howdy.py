@@ -141,6 +141,18 @@ PATCHES = [
             '    resumeFingerprint()\n'
             '    nudgeFingerprint()\n'
             '  }\n',
+            '  function runWake(delayMs) {\n'
+            '    if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running\n'
+            '        && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {\n'
+            '      fingerprintResumeTimer.stop()\n'
+            '      fingerprintSleptWhilePaused = true\n'
+            '      delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)\n'
+            '    }\n'
+            '    if (!wakeProcess.running) wakeProcess.running = true\n'
+            '    if (lockRequested) armBlankTimer(delayMs)\n'
+            '    resumeFingerprint()\n'
+            '    nudgeFingerprint()\n'
+            '  }\n',
         )),
         lambda old: old[:-4] + '\n'
         '    // Real wake activity (mouse/keyboard/click on the lock view, a\n'
