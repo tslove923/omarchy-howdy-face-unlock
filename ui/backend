@@ -4,9 +4,9 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")" && pwd)
 target_dir="${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-howdy-wizard/target"
 binary="$target_dir/release/omarchy-howdy-wizard"
-release_url=https://github.com/tslove923/omarchy-howdy-face-unlock/releases/download/wizard-v0.1.0/omarchy-howdy-wizard-linux-x86_64
-release_sha256=978ed1f1ff8ce4b649c25d70c6e0e83495a45abbbb00c4e1ddd360c4084f1cef
-release_source_tree=d26d7fc46bdcba9d100d14080c1fad37277a1134
+release_url=https://github.com/tslove923/omarchy-howdy-face-unlock/releases/download/wizard-v0.1.1/omarchy-howdy-wizard-linux-x86_64
+release_sha256=bbea892e2a308352e1f808655e64eaff810422b6cbfb666b95b24f7c09d22830
+release_source_tree=ea78efbe03a4184c1db105601bb5a0b603f25db3
 
 binary_links_ok() {
   local path=$1 dependencies
